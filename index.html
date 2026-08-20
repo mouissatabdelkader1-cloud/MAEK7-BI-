@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MAEK7 BI | تحليل المبيعات والعملاء</title>
+    <script type="importmap">
+        { "imports": { "@google/generative-ai": "https://esm.run/@google/generative-ai" } }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+        :root {
+            --bg-dark: #0a0c12; --bg-card: #0f131c; --bg-input: #1a1e29;
+            --border: #2d3748; --text: #eef2ff; --primary: #10a37f;
+        }
+        body.light-mode { --bg-dark: #f3f4f6; --bg-card: #ffffff; --bg-input: #e5e7eb; --border: #d1d5db; --text: #1f2937; }
+        body { background: var(--bg-dark); color: var(--text); transition: 0.3s; }
+        .container { max-width: 1400px; margin: auto; padding: 20px; }
+        .card { background: var(--bg-card); border-radius: 24px; padding: 24px; margin-bottom: 20px; border: 1px solid var(--border); }
+        .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
+        .api-input { background: var(--bg-input); padding: 8px 16px; border-radius: 40px; border: 1px solid var(--border); color: var(--text); width: 280px; }
+        textarea, input { width: 100%; background: var(--bg-input); border: 1px solid var(--border); border-radius: 16px; padding: 12px; color: var(--text); margin: 10px 0; }
+        .btn-primary { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 40px; cursor: pointer; }
+        .toast { position: fixed; bottom: 20px; left: 20px; background: var(--primary); padding: 12px 24px; border-radius: 40px; z-index: 2000; animation: fadeIn 0.3s; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateX(-100%); } to { opacity: 1; } }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); gap: 16px; margin: 20px 0; }
+        .stat-card { background: var(--bg-input); border-radius: 20px; padding: 16px; text-align: center; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 10px; border-bottom: 1px solid var(--border); text-align: right; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="card">
+        <div class="header">
+            <h2>📊 MAEK7 Business Intelligence</h2>
+            <div><input type="password" id="apiKey" class="api-input" placeholder="🔑 مفتاح Gemini API" oninput="saveKey()"><div id="apiStatus" style="font-size:12px;">⚙️ انتظار</div></div>
+            <button id="themeToggle" class="btn-primary" style="background:#4b5563;">🌙</button>
+        </div>
+        <p>تحليل بيانات المبيعات والعملاء - ارفع ملف CSV أو الصق البيانات</p>
+    </div>
+    <div class="card">
+        <h3>📂 رفع بيانات المبيعات</h3>
+        <input type="file" id="csvFile" accept=".csv">
+        <textarea id="salesData" rows="5" placeholder="أو الصق البيانات بصيغة CSV: المنتج,الكمية,السعر,التاريخ,المنطقة&#10;هاتف,10,500,2024-01-01,الرياض&#10;لابتوب,5,3000,2024-01-02,جدة"></textarea>
+        <button id="analyzeBtn" class="btn-primary">🔍 تحليل المبيعات</button>
+    </div>
+    <div id="results"></div>
+</div>
+<script type="module">
+    import { GoogleGenerativeAI } from "@google/generative-ai";
+    const apiInput = document.getElementById('apiKey'), apiStatus = document.getElementById('apiStatus');
+    const csvFile = document.getElementById('csvFile'), salesData = document.getElementById('salesData');
+    const analyzeBtn = document.getElementById('analyzeBtn'), resultsDiv = document.getElementById('results'), themeToggle = document.getElementById('themeToggle');
+    function hasKey() { const key=apiInput.value.trim(); return key && key.length>10; }
+    function updateStatus() { apiStatus.innerHTML=hasKey()?'🟢 جاهز':'🔴 انتظار'; apiStatus.style.color=hasKey()?'#10b981':'#ef4444'; }
+    window.saveKey = () => { localStorage.setItem('maek7_bi_key',apiInput.value.trim()); updateStatus(); };
+    function showToast(msg) { const t=document.createElement('div'); t.className='toast'; t.innerText=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),3000); }
+    async function analyzeSales(data) { if(!hasKey()) throw new Error("أضف مفتاح Gemini"); const genAI=new GoogleGenerativeAI(apiInput.value.trim()); const model=genAI.getGenerativeModel({model:"gemini-2.5-flash"}); const prompt=`حلل بيانات المبيعات التالية: ${data}\n\nقدم: إجمالي المبيعات، أفضل المنتجات، الاتجاهات، وتوصيات لزيادة الإيرادات.`; const res=await model.generateContent(prompt); return res.response.text(); }
+    analyzeBtn.onclick = async () => {
+        let data = salesData.value.trim();
+        if(csvFile.files.length){ const text=await csvFile.files[0].text(); data=text; }
+        if(!data){ showToast("أدخل بيانات",true); return; }
+        resultsDiv.innerHTML='<div class="card">جاري التحليل...</div>';
+        try{ const analysis=await analyzeSales(data); resultsDiv.innerHTML=`<div class="card"><h3>📈 تقرير التحليل</h3><div>${analysis.replace(/\n/g,'<br>')}</div></div>`; showToast("تم"); }
+        catch(err){ resultsDiv.innerHTML=`<div class="card">❌ ${err.message}</div>`; showToast(err.message,true); }
+    };
+    themeToggle.onclick = () => { document.body.classList.toggle('light-mode'); localStorage.setItem('maek7_bi_theme',document.body.classList.contains('light-mode')?'light':'dark'); };
+    const savedKey=localStorage.getItem('maek7_bi_key'); if(savedKey) apiInput.value=savedKey; updateStatus();
+    const savedTheme=localStorage.getItem('maek7_bi_theme'); if(savedTheme==='light') document.body.classList.add('light-mode');
+</script>
+</body>
+</html>
